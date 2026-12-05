@@ -38,6 +38,12 @@ class AgentType(StrEnum):
     GEMINI = "gemini"
     OPENAI_COMPATIBLE = "openai_compatible"
     PI = "pi"
+    ORACLE = "oracle"
+
+    @property
+    def calls_model(self) -> bool:
+        """Whether the agent calls a model, and so takes a model and its credentials."""
+        return self is not AgentType.ORACLE
 
     @property
     def cls(self) -> type[Agent]:
@@ -54,13 +60,17 @@ class AgentType(StrEnum):
                 from hud.agents.pi.agent import PiAgent
 
                 return PiAgent
+            case AgentType.ORACLE:
+                from hud.agents.oracle import OracleAgent
+
+                return OracleAgent
             case AgentType.GEMINI:
                 raise ValueError(_NO_GEMINI_AGENT)
 
     @property
     def config_cls(self) -> type[AgentConfig]:
         """The agent's config class, without importing the agent."""
-        from hud.agents.types import ClaudeCLIConfig, CodexCLIConfig, PiConfig
+        from hud.agents.types import ClaudeCLIConfig, CodexCLIConfig, OracleConfig, PiConfig
 
         match self:
             case AgentType.CLAUDE | AgentType.CLAUDE_CLI:
@@ -69,6 +79,8 @@ class AgentType(StrEnum):
                 return CodexCLIConfig
             case AgentType.OPENAI_COMPATIBLE | AgentType.PI:
                 return PiConfig
+            case AgentType.ORACLE:
+                return OracleConfig
             case AgentType.GEMINI:
                 raise ValueError(_NO_GEMINI_AGENT)
 
@@ -77,9 +89,9 @@ class AgentType(StrEnum):
         """The agent type ``agent`` is an instance of, or ``None``.
 
         It names the CLI agents ``claude_cli``, ``codex_cli`` and ``pi``, the names every
-        hud release resolves to the same agent.
+        hud release resolves to the same agent, and ``oracle``.
         """
-        for agent_type in (cls.CLAUDE_CLI, cls.CODEX_CLI, cls.PI):
+        for agent_type in (cls.CLAUDE_CLI, cls.CODEX_CLI, cls.PI, cls.ORACLE):
             if isinstance(agent, agent_type.cls):
                 return agent_type
         return None

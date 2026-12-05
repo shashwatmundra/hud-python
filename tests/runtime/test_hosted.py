@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from hud import Task, Taskset
-from hud.agents import PiAgent
-from hud.agents.types import PiConfig
+from hud.agents import OracleAgent, PiAgent
+from hud.agents.types import OracleConfig, PiConfig
 from hud.runtime import HostedRuntime
 from hud.types import AgentType
 from tests.conftest import eventually
@@ -259,3 +259,33 @@ async def test_the_submission_carries_the_agents_type_and_the_users_config(
     (body,) = services.bodies("api", "POST", SUBMIT)
     assert body["agent"]["type"] == sent
     assert config.items() <= body["agent"]["config"].items()
+
+
+async def test_the_oracle_submits_the_tasks_validation_rows(services: FakeServices) -> None:
+    services.route("api", "POST", SUBMIT, json={"status": "queued"})
+    services.route("api", "GET", POLL, json={"status": "completed", "reward": 1.0})
+    validation = [
+        {"type": "exact", "value": "4"},
+        {"kind": "solution", "name": "reveal", "answer": "4"},
+        {"kind": "solution", "name": "shell", "steps": [{"kind": "ssh", "command": "true"}]},
+    ]
+
+    await Task(env="sums", id="add", validation=validation).run(
+        OracleAgent(OracleConfig(solution="shell")), runtime=HostedRuntime(poll_interval=0)
+    )
+
+    (body,) = services.bodies("api", "POST", SUBMIT)
+    assert (body["agent"]["type"], body["agent"]["config"]["solution"]) == ("oracle", "shell")
+    assert body["validation"] == validation
+
+
+async def test_the_oracle_submits_nothing_for_a_task_without_a_solution(
+    services: FakeServices,
+) -> None:
+    job = await Task(env="sums", id="add", validation=[{"type": "exact", "value": "4"}]).run(
+        OracleAgent(), runtime=HostedRuntime(poll_interval=0)
+    )
+
+    (trace,) = job.traces
+    assert "task 'add' has no reference solution" in (trace.error or "")
+    assert services.requests("api", "POST", SUBMIT) == []

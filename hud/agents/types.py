@@ -115,6 +115,12 @@ class PiConfig(AgentConfig):
         return body
 
 
+class OracleConfig(AgentConfig):
+    model_name: str = "Oracle"
+    model: str = "oracle"
+    solution: str | None = Field(default=None, min_length=1)
+
+
 class Citation(BaseModel):
     """A span of agent output linked to its source, normalized across providers."""
 

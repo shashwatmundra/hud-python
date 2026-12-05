@@ -23,6 +23,7 @@ graded [`Trace`](#trace) the rollout returns.
 | Member | Type | Description |
 |--------|------|-------------|
 | `run.trace` | `Trace` | The trajectory the agent fills. **The answer is `run.trace.content`.** |
+| `run.validation` | `list[dict] \| None` | The task's `validation` rows; [`OracleAgent`](/v6/reference/agents#oracle) runs the solutions among them. |
 
 ## `Grade`
 

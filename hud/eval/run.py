@@ -150,7 +150,9 @@ def _export_observation(trace_id: str, observation: Observation) -> None:
 
 @dataclass
 class Run:
-    """What an agent sees of one task besides its ``__call__`` arguments: the trace it writes.
+    """What an agent sees of one task besides its ``__call__`` arguments.
+
+    It holds the trace the agent writes and the task's ``validation`` rows.
 
     The parameters after ``run`` are the agent's contract: ``str`` takes the one user text turn,
     ``list[PromptMessage]`` the turns, ``Capability[Client]`` exactly one capability its client
@@ -159,6 +161,7 @@ class Run:
     """
 
     trace: Trace
+    validation: list[dict[str, Any]] | None = None
 
     def record(self, step: Step) -> None:
         """Append ``step`` to the trace and export it; a trace without an id stays in memory."""
@@ -229,7 +232,7 @@ async def rollout(
         trace_id=trace_id or uuid.uuid4().hex, job_id=job_id, group_id=group_id, slug=task.slug
     )
     assert trace.trace_id is not None
-    run = Run(trace)
+    run = Run(trace, task.validation)
     observe = functools.partial(_export_observation, trace.trace_id)
     parent = parent_trace(trace.trace_id)
     parent_trace_id = parent.hex if parent is not None else None
@@ -252,6 +255,7 @@ async def rollout(
         actor = contextlib.AsyncExitStack()
         snapshot = contextlib.AsyncExitStack()
         try:
+            agent.check_task(task)
             actor_runtime = await actor.enter_async_context(runtime(task))
             trace.runtime = actor_runtime.url
             _check_limits(
