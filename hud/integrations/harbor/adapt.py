@@ -15,11 +15,11 @@ from typing import Any, Literal, cast
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import to_jsonable_python
 
-from hud.agents.oracle import Solution, SolutionFile, SSHStep
 from hud.capabilities.base import Capability
 from hud.environment.egress import ANY_HOST, BRIDGE_PORT, VISITOR_PORT, Peer
 from hud.environment.server import DEFAULT_PORT
 from hud.environment.workspace import Mount
+from hud.eval.solution import SOLUTION_ROOT, Solution, SolutionFile, SSHStep
 from hud.eval.task import Task
 from hud.eval.taskset import Taskset
 from hud.runtime.compose import (
@@ -459,11 +459,10 @@ def _solution(task_dir: Path, config: TaskConfig) -> Solution | None:
                 )
             )
     return Solution(
-        name="reference",
         steps=[
             SSHStep(
                 files=files,
-                command=f"/{SOLUTION_DIR}/{SOLVE_SCRIPT}",
+                command=f"{SOLUTION_ROOT}/{SOLVE_SCRIPT}",
                 env={"DEBIAN_FRONTEND": "noninteractive", **config.solution.env},
             )
         ],

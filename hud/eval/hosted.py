@@ -11,7 +11,7 @@ from hud.types import AgentType, Grade, Step, Trace
 from hud.utils.exceptions import HudException
 from hud.utils.platform import PlatformClient
 
-from .run import parent_trace, validate_rollout_timeouts
+from .run import parent_trace, task_arguments, validate_rollout_timeouts
 
 if TYPE_CHECKING:
     from hud.agents.base import Agent
@@ -106,7 +106,7 @@ async def _submit_and_await(
             f"hosted execution supports the registered agent types "
             f"({', '.join(member.value for member in AgentType)}); got {type(agent).__name__}"
         )
-    agent.check_task(task)
+    task_arguments(agent, task)
     spec = {"type": agent_type.value, "config": {**agent.dump(), **(task.agent_config or {})}}
     platform = PlatformClient.from_settings()
     payload: dict[str, Any] = {

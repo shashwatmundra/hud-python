@@ -35,6 +35,7 @@ from hud.utils.futures import report_failure
 from hud.utils.time import now_iso
 
 from .job import job_enter, trace_enter, trace_exit
+from .solution import Solution, task_solution
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -150,18 +151,16 @@ def _export_observation(trace_id: str, observation: Observation) -> None:
 
 @dataclass
 class Run:
-    """What an agent sees of one task besides its ``__call__`` arguments.
-
-    It holds the trace the agent writes and the task's ``validation`` rows.
+    """What an agent sees of one task besides its ``__call__`` arguments: the trace it writes.
 
     The parameters after ``run`` are the agent's contract: ``str`` takes the one user text turn,
     ``list[PromptMessage]`` the turns, ``Capability[Client]`` exactly one capability its client
-    speaks, ``Capability[Client] | None`` at most one, and ``list[Capability[Client]]`` all of
-    them. A task that cannot supply them is refused before the agent runs.
+    speaks, ``Capability[Client] | None`` at most one, ``list[Capability[Client]]`` all of
+    them, and ``Solution`` the task's reference solution. A task that cannot supply them is
+    refused before the agent runs, and one without the solution before its runtime starts.
     """
 
     trace: Trace
-    validation: list[dict[str, Any]] | None = None
 
     def record(self, step: Step) -> None:
         """Append ``step`` to the trace and export it; a trace without an id stays in memory."""
@@ -170,15 +169,30 @@ class Run:
             export_step(self.trace.trace_id, step)
 
 
+def _parameters(agent: Agent) -> list[tuple[str, Any]]:
+    hints = get_type_hints(type(agent).__call__, localns={"Run": Run, "Solution": Solution})
+    return [
+        (parameter, hints[parameter])
+        for parameter in list(inspect.signature(type(agent).__call__).parameters)[2:]
+    ]
+
+
+def task_arguments(agent: Agent, task: Task) -> dict[str, Any]:
+    """The ``__call__`` arguments ``agent`` takes from ``task`` itself, bound before it boots."""
+    return {
+        parameter: task_solution(task) for parameter, hint in _parameters(agent) if hint is Solution
+    }
+
+
 def _arguments(
     agent: Agent, prompt: list[PromptMessage], capabilities: Sequence[Capability]
 ) -> dict[str, Any]:
     name = type(agent).__name__
-    hints = get_type_hints(type(agent).__call__, localns={"Run": Run})
     published = ", ".join(f"{c.name} ({c.protocol})" for c in capabilities) or "nothing"
     arguments: dict[str, Any] = {}
-    for parameter in list(inspect.signature(type(agent).__call__).parameters)[2:]:
-        hint = hints[parameter]
+    for parameter, hint in _parameters(agent):
+        if hint is Solution:
+            continue
         if hint is str:
             match prompt:
                 case [PromptMessage(role="user", content=TextContent(text=text))]:
@@ -196,8 +210,8 @@ def _arguments(
         if get_origin(kind) is not Capability:
             raise TypeError(
                 f"{name}.__call__: {parameter!r} is {hint!r}; a parameter takes str, "
-                "list[PromptMessage], Capability[Client], Capability[Client] | None "
-                "or list[Capability[Client]]"
+                "list[PromptMessage], Capability[Client], Capability[Client] | None, "
+                "list[Capability[Client]] or Solution"
             )
         protocol = get_args(kind)[0].protocol
         matches = [capability for capability in capabilities if capability.protocol == protocol]
@@ -232,7 +246,7 @@ async def rollout(
         trace_id=trace_id or uuid.uuid4().hex, job_id=job_id, group_id=group_id, slug=task.slug
     )
     assert trace.trace_id is not None
-    run = Run(trace, task.validation)
+    run = Run(trace)
     observe = functools.partial(_export_observation, trace.trace_id)
     parent = parent_trace(trace.trace_id)
     parent_trace_id = parent.hex if parent is not None else None
@@ -255,7 +269,7 @@ async def rollout(
         actor = contextlib.AsyncExitStack()
         snapshot = contextlib.AsyncExitStack()
         try:
-            agent.check_task(task)
+            bound = task_arguments(agent, task)
             actor_runtime = await actor.enter_async_context(runtime(task))
             trace.runtime = actor_runtime.url
             _check_limits(
@@ -286,7 +300,7 @@ async def rollout(
                     )
                     run.record(Step(source="task", task_call=call, started_at=started_at))
                     run.record(Step(source="user", messages=setup.prompt))
-                    arguments = _arguments(agent, setup.prompt, setup.capabilities)
+                    arguments = bound | _arguments(agent, setup.prompt, setup.capabilities)
                     live = True
                     phase = "agent loop"
                     deadline = asyncio.timeout(agent_timeout)

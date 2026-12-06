@@ -135,30 +135,29 @@ An agent type names an agent in `hud eval`, in `create_agent`, and in what `Host
 
 ### Oracle
 
-`OracleAgent` (`hud eval tasks.py oracle`) calls no model, so it needs no API key: it runs one of the
-task's reference solutions through the task's capabilities, the way an agent acts, and submits the
-solution's answer. A sound task scores it 1. `--config solution=<name>` picks a solution by name;
-otherwise the task's first runs.
+`OracleAgent` (`hud eval tasks.py oracle`) calls no model, so it needs no API key: it runs the
+task's reference solution through the task's capabilities, the way an agent acts, and submits the
+solution's answer. A sound task scores it 1.
 
-A reference solution is a row of the task's `validation` marked `"kind": "solution"`; the oracle
-ignores every other row. A task with no marked row, or with a marked row that is not a valid
-solution, fails before its environment starts. The row travels with the task, so the oracle works the
-same locally, in Docker and hosted.
+A reference solution is the one row of the task's `validation` marked `"kind": "solution"`; the
+oracle ignores every other row. A task with no marked row, with two, or with a marked row that is
+not a valid solution fails before its environment starts. The row travels with the task, so the
+oracle works the same locally, in Docker and hosted.
 
-| Field | Meaning |
-| --- | --- |
-| `name` | Names the solution. |
-| `steps` | Run in order; each is recorded in the trace as a tool step. A failed step fails the run with its output, and no later step runs. |
-| `answer` | The answer submitted: any JSON value. A string goes as is, other values as JSON text. |
-| `answer_from` | Instead of `answer`: `{"step": <step id>}` takes that step's output (an `ssh` step's stdout with surrounding whitespace stripped, an `mcp` step's text), and `"path": ["key", 0, ...]` reads an `mcp` step's `structuredContent` at that path instead. |
-
-Each step has a `kind`, an optional `id` for `answer_from`, and an optional `capability` naming the
-capability it runs on; without one, the environment must publish exactly one capability of that kind.
+A solution is `{"kind": "solution", "steps": [...], "answer": "..."}` and needs steps, an answer, or
+both. Steps run in order and each is recorded in the trace as a tool step. A failed step fails the
+run with the end of its output, and no later step runs; the task is still graded. After the steps,
+`answer`, a fixed string, is submitted as the final answer; without one the answer is empty, as for a
+task graded on the state it leaves.
 
 | Step | Fields |
 | --- | --- |
-| `ssh` | `files` staged under `root` (default `/solution`, which the agent user must be able to create; relative paths start at the working directory), each `{path, content, encoding: "utf-8" or "base64", executable}`, up to 1 MiB per solution; then `command`, run as the agent's commands run, with `env`. A non-zero exit fails the step. POSIX shells only. |
+| `ssh` | `files` staged under `/solution`, each `{path, content, encoding: "utf-8" or "base64", executable}` with `path` relative to it, up to 1 MiB per solution; then `command`, run as the agent's commands run, with `env`. A step needs a command or files, and `env` needs a command. A non-zero exit fails the step. POSIX shells only; the agent user must be able to create `/solution`. |
 | `mcp` | `tool` and `arguments`; a result with `isError` fails the step. |
+
+Each step kind runs on the environment's one capability of its protocol. If the solution has a step
+of a kind and the environment publishes none or several capabilities of that protocol, the run fails
+before any step runs, naming them.
 
 An `env` value that is wholly `${NAME}` or `${NAME:-default}` resolves where the oracle runs: on your
 machine for a local run, and on the HUD host for a hosted one, which has none of your variables.
@@ -168,24 +167,22 @@ task = count_to(target=5)
 task.validation = [
     {
         "kind": "solution",
-        "name": "add",
         "steps": [
             {"kind": "mcp", "tool": "add", "arguments": {"amount": 2}},
-            {"kind": "mcp", "id": "last", "tool": "add", "arguments": {"amount": 3}},
+            {"kind": "mcp", "tool": "add", "arguments": {"amount": 3}},
         ],
-        "answer_from": {"step": "last", "path": ["count"]},
+        "answer": "5",
     }
 ]
 ```
 
-`hud.agents.oracle` holds these shapes as Pydantic models (`Solution`, `SSHStep`, `MCPStep`,
-`AnswerFrom`); `Solution(...).model_dump(mode="json", exclude_none=True)` writes a row.
+`hud.eval.solution` holds these shapes as Pydantic models (`Solution`, `SSHStep`, `MCPStep`,
+`SolutionFile`); `Solution(...).model_dump(mode="json", exclude_none=True)` writes a row.
 
 ## Agent
 
 Every agent implements the `Agent` base class (`hud.agents`): one abstract method,
-`__call__(run: Run) -> None`. An agent may also override `check_task(task)`, which a rollout calls
-before the task's environment starts, to refuse a task it cannot run. An agent drives the live [`Run`](/v6/reference/types#run) to completion,
+`__call__(run: Run) -> None`. An agent drives the live [`Run`](/v6/reference/types#run) to completion,
 filling `run.trace` in place; the graded answer is `run.trace.content`. An agent is stateless per run -
 everything comes from `run` - so one instance drives many concurrent rollouts.
 

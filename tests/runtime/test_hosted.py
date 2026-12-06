@@ -8,7 +8,7 @@ import pytest
 
 from hud import Task, Taskset
 from hud.agents import OracleAgent, PiAgent
-from hud.agents.types import OracleConfig, PiConfig
+from hud.agents.types import PiConfig
 from hud.runtime import HostedRuntime
 from hud.types import AgentType
 from tests.conftest import eventually
@@ -266,26 +266,40 @@ async def test_the_oracle_submits_the_tasks_validation_rows(services: FakeServic
     services.route("api", "GET", POLL, json={"status": "completed", "reward": 1.0})
     validation = [
         {"type": "exact", "value": "4"},
-        {"kind": "solution", "name": "reveal", "answer": "4"},
-        {"kind": "solution", "name": "shell", "steps": [{"kind": "ssh", "command": "true"}]},
+        {"kind": "solution", "steps": [{"kind": "ssh", "command": "true"}]},
     ]
 
     await Task(env="sums", id="add", validation=validation).run(
-        OracleAgent(OracleConfig(solution="shell")), runtime=HostedRuntime(poll_interval=0)
+        OracleAgent(), runtime=HostedRuntime(poll_interval=0)
     )
 
     (body,) = services.bodies("api", "POST", SUBMIT)
-    assert (body["agent"]["type"], body["agent"]["config"]["solution"]) == ("oracle", "shell")
+    assert body["agent"]["type"] == "oracle"
     assert body["validation"] == validation
 
 
-async def test_the_oracle_submits_nothing_for_a_task_without_a_solution(
-    services: FakeServices,
+@pytest.mark.parametrize(
+    ("validation", "error"),
+    [
+        pytest.param(
+            [{"type": "exact", "value": "4"}],
+            "task 'add' has no reference solution",
+            id="no-solution",
+        ),
+        pytest.param(
+            [{"kind": "solution"}],
+            "task 'add' validation row 0 is marked",
+            id="invalid-solution",
+        ),
+    ],
+)
+async def test_the_oracle_submits_nothing_for_a_task_without_a_valid_solution(
+    services: FakeServices, validation: list[dict[str, Any]], error: str
 ) -> None:
-    job = await Task(env="sums", id="add", validation=[{"type": "exact", "value": "4"}]).run(
+    job = await Task(env="sums", id="add", validation=validation).run(
         OracleAgent(), runtime=HostedRuntime(poll_interval=0)
     )
 
     (trace,) = job.traces
-    assert "task 'add' has no reference solution" in (trace.error or "")
+    assert error in (trace.error or "")
     assert services.requests("api", "POST", SUBMIT) == []

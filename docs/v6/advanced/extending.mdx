@@ -73,6 +73,10 @@ is where code running inside the environment does.
 
 When `__call__` returns, your access ends: the routes to the environment are cut before grading.
 
+**Take the reference solution** - a parameter typed `Solution` (`hud.eval.solution`) receives the
+task's [reference solution](/v6/reference/agents#oracle). It is bound before the task's environment
+starts, so a task without one, or with an invalid one, fails without booting it.
+
 **Record the result** - `run.trace` is the [`Trace`](/v6/reference/types#trace) you fill.
 
 | Call | Description |

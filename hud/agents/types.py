@@ -118,7 +118,6 @@ class PiConfig(AgentConfig):
 class OracleConfig(AgentConfig):
     model_name: str = "Oracle"
     model: str = "oracle"
-    solution: str | None = Field(default=None, min_length=1)
 
 
 class Citation(BaseModel):
