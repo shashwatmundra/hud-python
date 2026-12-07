@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
     from hud.agents.claude.cli.agent import ClaudeCLIAgent
     from hud.agents.codex.agent import CodexCLIAgent
+    from hud.agents.noop import NoopAgent
     from hud.agents.oracle import OracleAgent
     from hud.agents.pi.agent import PiAgent
 
@@ -45,6 +46,7 @@ def create_agent(model: str, **kwargs: Any) -> GatewayAgent:
 _LAZY_EXPORTS = {
     "ClaudeCLIAgent": "hud.agents.claude.cli.agent",
     "CodexCLIAgent": "hud.agents.codex.agent",
+    "NoopAgent": "hud.agents.noop",
     "OracleAgent": "hud.agents.oracle",
     "PiAgent": "hud.agents.pi.agent",
 }
@@ -53,6 +55,7 @@ __all__ = [
     "Agent",
     "ClaudeCLIAgent",
     "CodexCLIAgent",
+    "NoopAgent",
     "OracleAgent",
     "PiAgent",
     "create_agent",

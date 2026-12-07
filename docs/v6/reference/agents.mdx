@@ -130,8 +130,16 @@ An agent type names an agent in `hud eval`, in `create_agent`, and in what `Host
 | `openai_compatible`, `pi` | `PiAgent` |
 | `gemini` | None yet; naming it is an error |
 | `oracle` | `OracleAgent` |
+| `noop` | `NoopAgent` |
 
-`HostedRuntime` sends `claude_cli`, `codex_cli`, `pi` or `oracle`.
+`HostedRuntime` sends `claude_cli`, `codex_cli`, `pi` or `oracle`; it refuses any other agent.
+
+### No-op
+
+`NoopAgent` (`hud eval tasks.py noop`) calls no model and takes no action: it gives no answer, so
+each task grades the state its setup left. A sound task scores it 0. A task that scores it above 0
+passes without any work, and one that errors has a grader that breaks on an empty answer. It runs
+wherever the environment runs, but not hosted.
 
 ### Oracle
 

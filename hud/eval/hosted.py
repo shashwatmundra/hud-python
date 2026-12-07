@@ -103,8 +103,9 @@ async def _submit_and_await(
     agent_type = AgentType.of(agent)
     if agent_type is None:
         raise ValueError(
-            f"hosted execution supports the registered agent types "
-            f"({', '.join(member.value for member in AgentType)}); got {type(agent).__name__}"
+            f"hosted execution runs the agent types "
+            f"{', '.join(member.value for member in AgentType.hosted())}; got "
+            f"{type(agent).__name__}"
         )
     task_arguments(agent, task)
     spec = {"type": agent_type.value, "config": {**agent.dump(), **(task.agent_config or {})}}

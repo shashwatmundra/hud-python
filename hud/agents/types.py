@@ -120,6 +120,11 @@ class OracleConfig(AgentConfig):
     model: str = "oracle"
 
 
+class NoopConfig(AgentConfig):
+    model_name: str = "No-op"
+    model: str = "noop"
+
+
 class Citation(BaseModel):
     """A span of agent output linked to its source, normalized across providers."""
 

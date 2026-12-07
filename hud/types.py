@@ -39,11 +39,12 @@ class AgentType(StrEnum):
     OPENAI_COMPATIBLE = "openai_compatible"
     PI = "pi"
     ORACLE = "oracle"
+    NOOP = "noop"
 
     @property
     def calls_model(self) -> bool:
         """Whether the agent calls a model, and so takes a model and its credentials."""
-        return self is not AgentType.ORACLE
+        return self not in (AgentType.ORACLE, AgentType.NOOP)
 
     @property
     def cls(self) -> type[Agent]:
@@ -64,13 +65,23 @@ class AgentType(StrEnum):
                 from hud.agents.oracle import OracleAgent
 
                 return OracleAgent
+            case AgentType.NOOP:
+                from hud.agents.noop import NoopAgent
+
+                return NoopAgent
             case AgentType.GEMINI:
                 raise ValueError(_NO_GEMINI_AGENT)
 
     @property
     def config_cls(self) -> type[AgentConfig]:
         """The agent's config class, without importing the agent."""
-        from hud.agents.types import ClaudeCLIConfig, CodexCLIConfig, OracleConfig, PiConfig
+        from hud.agents.types import (
+            ClaudeCLIConfig,
+            CodexCLIConfig,
+            NoopConfig,
+            OracleConfig,
+            PiConfig,
+        )
 
         match self:
             case AgentType.CLAUDE | AgentType.CLAUDE_CLI:
@@ -81,17 +92,20 @@ class AgentType(StrEnum):
                 return PiConfig
             case AgentType.ORACLE:
                 return OracleConfig
+            case AgentType.NOOP:
+                return NoopConfig
             case AgentType.GEMINI:
                 raise ValueError(_NO_GEMINI_AGENT)
 
     @classmethod
-    def of(cls, agent: object) -> AgentType | None:
-        """The agent type ``agent`` is an instance of, or ``None``.
+    def hosted(cls) -> tuple[AgentType, ...]:
+        """The agent types a hosted rollout runs, by the names every hud release resolves alike."""
+        return (cls.CLAUDE_CLI, cls.CODEX_CLI, cls.PI, cls.ORACLE)
 
-        It names the CLI agents ``claude_cli``, ``codex_cli`` and ``pi``, the names every
-        hud release resolves to the same agent, and ``oracle``.
-        """
-        for agent_type in (cls.CLAUDE_CLI, cls.CODEX_CLI, cls.PI, cls.ORACLE):
+    @classmethod
+    def of(cls, agent: object) -> AgentType | None:
+        """The hosted agent type ``agent`` is an instance of, or ``None``."""
+        for agent_type in cls.hosted():
             if isinstance(agent, agent_type.cls):
                 return agent_type
         return None
